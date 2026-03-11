@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AtLink Services - CBRS PAL License Map</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0f172a; color: #e2e8f0; }
+
+    #header {
+      background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+      border-bottom: 1px solid #334155;
+      padding: 16px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    #header h1 { font-size: 20px; font-weight: 600; color: #f8fafc; }
+    #header .subtitle { font-size: 13px; color: #94a3b8; margin-top: 2px; }
+    #header .badge {
+      background: #dc2626;
+      color: white;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 10px;
+      border-radius: 4px;
+      letter-spacing: 0.5px;
+    }
+
+    #container { display: flex; height: calc(100vh - 60px); }
+
+    #sidebar {
+      width: 360px;
+      background: #1e293b;
+      border-right: 1px solid #334155;
+      overflow-y: auto;
+      flex-shrink: 0;
+    }
+
+    .sidebar-section {
+      padding: 16px;
+      border-bottom: 1px solid #334155;
+    }
+    .sidebar-section h2 {
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: #64748b;
+      margin-bottom: 12px;
+    }
+
+    .stat-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .stat-card {
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 6px;
+      padding: 10px 12px;
+    }
+    .stat-card .value { font-size: 22px; font-weight: 700; color: #38bdf8; }
+    .stat-card .label { font-size: 11px; color: #94a3b8; margin-top: 2px; }
+    .stat-card.wide { grid-column: 1 / -1; }
+
+    .county-list { list-style: none; }
+    .county-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background 0.15s;
+      border: 1px solid transparent;
+    }
+    .county-item:hover { background: #334155; border-color: #475569; }
+    .county-item.active { background: #1e3a5f; border-color: #38bdf8; }
+    .county-name { font-size: 14px; font-weight: 500; }
+    .county-detail { font-size: 11px; color: #94a3b8; margin-top: 1px; }
+    .county-pals {
+      background: #38bdf8;
+      color: #0f172a;
+      font-size: 12px;
+      font-weight: 700;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .license-section { margin-top: 8px; }
+    .license-table {
+      width: 100%;
+      font-size: 12px;
+      border-collapse: collapse;
+    }
+    .license-table th {
+      text-align: left;
+      padding: 6px 8px;
+      color: #94a3b8;
+      font-weight: 500;
+      border-bottom: 1px solid #334155;
+    }
+    .license-table td {
+      padding: 5px 8px;
+      color: #cbd5e1;
+      border-bottom: 1px solid #1e293b;
+    }
+    .license-table tr:hover td { background: #334155; }
+
+    #map { flex: 1; }
+
+    .info-popup h3 { font-size: 15px; margin-bottom: 6px; color: #1e293b; }
+    .info-popup .detail { font-size: 13px; color: #475569; line-height: 1.5; }
+    .info-popup .detail strong { color: #1e293b; }
+
+    .legend {
+      position: absolute;
+      bottom: 24px;
+      right: 24px;
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 12px 16px;
+      z-index: 1000;
+      font-size: 12px;
+      backdrop-filter: blur(8px);
+    }
+    .legend h4 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; color: #64748b; margin-bottom: 8px; }
+    .legend-item { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+    .legend-swatch { width: 16px; height: 16px; border-radius: 3px; border: 1px solid rgba(255,255,255,0.1); }
+
+    @media (max-width: 768px) {
+      #container { flex-direction: column; }
+      #sidebar { width: 100%; height: 40vh; }
+      #map { height: 60vh; }
+    }
+  </style>
+</head>
+<body>
+  <div id="header">
+    <div>
+      <h1>AtLink Services, LLC &mdash; CBRS PAL License Map</h1>
+      <div class="subtitle">FCC Auction 105 | FRN 0016085920 | 3550&ndash;3650 MHz</div>
+    </div>
+    <div class="badge">CONFIDENTIAL</div>
+  </div>
+  <div id="container">
+    <div id="sidebar">
+      <div class="sidebar-section">
+        <h2>Portfolio Summary</h2>
+        <div class="stat-grid">
+          <div class="stat-card">
+            <div class="value">23</div>
+            <div class="label">Total PAL Licenses</div>
+          </div>
+          <div class="stat-card">
+            <div class="value">10</div>
+            <div class="label">Oklahoma Counties</div>
+          </div>
+          <div class="stat-card">
+            <div class="value">230</div>
+            <div class="label">MHz (Aggregate)</div>
+          </div>
+          <div class="stat-card">
+            <div class="value">04/30/31</div>
+            <div class="label">Expiration Date</div>
+          </div>
+          <div class="stat-card wide">
+            <div class="value" id="total-pop" style="font-size:18px;">Loading...</div>
+            <div class="label">Estimated Covered Population</div>
+          </div>
+        </div>
+      </div>
+      <div class="sidebar-section">
+        <h2>Licensed Counties</h2>
+        <ul class="county-list" id="county-list"></ul>
+      </div>
+      <div class="sidebar-section">
+        <h2>License Detail</h2>
+        <div class="license-section">
+          <table class="license-table">
+            <thead>
+              <tr><th>Call Sign</th><th>County</th><th>Market</th><th>Status</th></tr>
+            </thead>
+            <tbody id="license-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    <div id="map"></div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    // License data extracted from FCC ULS
+    const licenses = [
+      { callSign: 'WRML867', county: 'Creek', fips: '40037', marketCode: 'D40037' },
+      { callSign: 'WRML868', county: 'Creek', fips: '40037', marketCode: 'D40037' },
+      { callSign: 'WRML869', county: 'Creek', fips: '40037', marketCode: 'D40037' },
+      { callSign: 'WRML870', county: 'Garvin', fips: '40049', marketCode: 'D40049' },
+      { callSign: 'WRML871', county: 'Garvin', fips: '40049', marketCode: 'D40049' },
+      { callSign: 'WRML872', county: 'Lincoln', fips: '40081', marketCode: 'D40081' },
+      { callSign: 'WRML873', county: 'Lincoln', fips: '40081', marketCode: 'D40081' },
+      { callSign: 'WRML874', county: 'Logan', fips: '40083', marketCode: 'D40083' },
+      { callSign: 'WRML875', county: 'Logan', fips: '40083', marketCode: 'D40083' },
+      { callSign: 'WRML876', county: 'Logan', fips: '40083', marketCode: 'D40083' },
+      { callSign: 'WRML877', county: 'Logan', fips: '40083', marketCode: 'D40083' },
+      { callSign: 'WRML878', county: 'Okmulgee', fips: '40111', marketCode: 'D40111' },
+      { callSign: 'WRML879', county: 'Okmulgee', fips: '40111', marketCode: 'D40111' },
+      { callSign: 'WRML880', county: 'Payne', fips: '40119', marketCode: 'D40119' },
+      { callSign: 'WRML881', county: 'Payne', fips: '40119', marketCode: 'D40119' },
+      { callSign: 'WRML882', county: 'Pittsburg', fips: '40121', marketCode: 'D40121' },
+      { callSign: 'WRML883', county: 'Pittsburg', fips: '40121', marketCode: 'D40121' },
+      { callSign: 'WRML884', county: 'Pontotoc', fips: '40123', marketCode: 'D40123' },
+      { callSign: 'WRML885', county: 'Pontotoc', fips: '40123', marketCode: 'D40123' },
+      { callSign: 'WRML886', county: 'Pottawatomie', fips: '40125', marketCode: 'D40125' },
+      { callSign: 'WRML887', county: 'Pottawatomie', fips: '40125', marketCode: 'D40125' },
+      { callSign: 'WRML888', county: 'Seminole', fips: '40133', marketCode: 'D40133' },
+      { callSign: 'WRML889', county: 'Seminole', fips: '40133', marketCode: 'D40133' },
+    ];
+
+    // County population estimates (2020 Census)
+    const countyData = {
+      '40037': { name: 'Creek', pop: 72850, seat: 'Sapulpa', sqmi: 956 },
+      '40049': { name: 'Garvin', pop: 28045, seat: 'Pauls Valley', sqmi: 808 },
+      '40081': { name: 'Lincoln', pop: 35129, seat: 'Chandler', sqmi: 952 },
+      '40083': { name: 'Logan', pop: 48011, seat: 'Guthrie', sqmi: 745 },
+      '40111': { name: 'Okmulgee', pop: 38465, seat: 'Okmulgee', sqmi: 697 },
+      '40119': { name: 'Payne', pop: 82485, seat: 'Stillwater', sqmi: 685 },
+      '40121': { name: 'Pittsburg', pop: 44395, seat: 'McAlester', sqmi: 1306 },
+      '40123': { name: 'Pontotoc', pop: 38330, seat: 'Ada', sqmi: 720 },
+      '40125': { name: 'Pottawatomie', pop: 73044, seat: 'Shawnee', sqmi: 788 },
+      '40133': { name: 'Seminole', pop: 24258, seat: 'Wewoka', sqmi: 632 },
+    };
+
+    // County centroids (approximate lat/lng)
+    const countyCentroids = {
+      '40037': [35.95, -96.37],
+      '40049': [34.70, -97.30],
+      '40081': [35.70, -96.88],
+      '40083': [35.91, -97.44],
+      '40111': [35.63, -95.97],
+      '40119': [36.08, -96.99],
+      '40121': [34.83, -95.77],
+      '40123': [34.73, -96.68],
+      '40125': [35.22, -96.95],
+      '40133': [35.17, -96.57],
+    };
+
+    // Aggregate by county
+    const countyPALs = {};
+    licenses.forEach(l => {
+      if (!countyPALs[l.fips]) {
+        countyPALs[l.fips] = { callSigns: [], county: l.county, fips: l.fips, marketCode: l.marketCode };
+      }
+      countyPALs[l.fips].callSigns.push(l.callSign);
+    });
+
+    // Total population
+    const totalPop = Object.values(countyData).reduce((s, c) => s + c.pop, 0);
+    document.getElementById('total-pop').textContent = totalPop.toLocaleString();
+
+    // Populate license table
+    const tbody = document.getElementById('license-tbody');
+    licenses.forEach(l => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td>${l.callSign}</td><td>${l.county}</td><td>${l.marketCode}</td><td style="color:#4ade80">Active</td>`;
+      tbody.appendChild(tr);
+    });
+
+    // Populate county list
+    const countyList = document.getElementById('county-list');
+    Object.entries(countyPALs).sort((a,b) => a[1].county.localeCompare(b[1].county)).forEach(([fips, data]) => {
+      const cd = countyData[fips];
+      const li = document.createElement('li');
+      li.className = 'county-item';
+      li.dataset.fips = fips;
+      li.innerHTML = `
+        <div>
+          <div class="county-name">${data.county} County</div>
+          <div class="county-detail">Pop: ${cd.pop.toLocaleString()} | ${cd.sqmi} sq mi | ${data.callSigns.length * 10} MHz</div>
+        </div>
+        <div class="county-pals">${data.callSigns.length}</div>
+      `;
+      li.addEventListener('click', () => flyToCounty(fips));
+      countyList.appendChild(li);
+    });
+
+    // Initialize map
+    const map = L.map('map', { zoomControl: true }).setView([35.5, -96.5], 7.5);
+
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+      attribution: '&copy; OpenStreetMap &copy; CARTO',
+      maxZoom: 19
+    }).addTo(map);
+
+    // Load Oklahoma county boundaries from GeoJSON
+    const countyLayers = {};
+
+    fetch('https://raw.githubusercontent.com/plotly/datasets/master/geojson-counties-fips.json')
+      .then(r => r.json())
+      .then(geojson => {
+        const okFips = Object.keys(countyPALs);
+
+        // Filter to Oklahoma counties we care about
+        const filtered = {
+          type: 'FeatureCollection',
+          features: geojson.features.filter(f => okFips.includes(f.id))
+        };
+
+        // All Oklahoma counties (for context)
+        const allOK = {
+          type: 'FeatureCollection',
+          features: geojson.features.filter(f => f.id && f.id.startsWith('40'))
+        };
+
+        // Background OK counties
+        L.geoJSON(allOK, {
+          style: {
+            fillColor: '#1e293b',
+            fillOpacity: 0.4,
+            color: '#334155',
+            weight: 1,
+          }
+        }).addTo(map);
+
+        // PAL counties with color based on number of PALs
+        const getColor = (pals) => {
+          if (pals >= 4) return '#0ea5e9';
+          if (pals >= 3) return '#38bdf8';
+          return '#7dd3fc';
+        };
+
+        L.geoJSON(filtered, {
+          style: (feature) => {
+            const pals = countyPALs[feature.id].callSigns.length;
+            return {
+              fillColor: getColor(pals),
+              fillOpacity: 0.45,
+              color: '#38bdf8',
+              weight: 2,
+            };
+          },
+          onEachFeature: (feature, layer) => {
+            countyLayers[feature.id] = layer;
+            const cd = countyData[feature.id];
+            const cp = countyPALs[feature.id];
+            const mhz = cp.callSigns.length * 10;
+
+            layer.bindPopup(`
+              <div class="info-popup">
+                <h3>${cp.county} County, OK</h3>
+                <div class="detail">
+                  <strong>PAL Licenses:</strong> ${cp.callSigns.length} (${mhz} MHz)<br>
+                  <strong>Call Signs:</strong> ${cp.callSigns.join(', ')}<br>
+                  <strong>Market Code:</strong> ${cp.marketCode}<br>
+                  <strong>Population:</strong> ${cd.pop.toLocaleString()}<br>
+                  <strong>Area:</strong> ${cd.sqmi} sq mi<br>
+                  <strong>County Seat:</strong> ${cd.seat}<br>
+                  <strong>Frequency:</strong> 3550&ndash;3650 MHz<br>
+                  <strong>Grant:</strong> 04/30/2021<br>
+                  <strong>Expiration:</strong> 04/30/2031<br>
+                  <strong>Status:</strong> <span style="color:#16a34a;font-weight:600">Active</span>
+                </div>
+              </div>
+            `, { maxWidth: 320 });
+
+            layer.on('mouseover', function() {
+              this.setStyle({ fillOpacity: 0.7, weight: 3 });
+            });
+            layer.on('mouseout', function() {
+              this.setStyle({ fillOpacity: 0.45, weight: 2 });
+            });
+          }
+        }).addTo(map);
+
+        // Add county labels
+        okFips.forEach(fips => {
+          const cd = countyData[fips];
+          const cp = countyPALs[fips];
+          const center = countyCentroids[fips];
+          L.marker(center, {
+            icon: L.divIcon({
+              className: 'county-label',
+              html: `<div style="text-align:center;white-space:nowrap;font-size:11px;font-weight:600;color:#f8fafc;text-shadow:0 1px 3px rgba(0,0,0,0.8)">${cd.name}<br><span style="font-size:10px;font-weight:400;color:#94a3b8">${cp.callSigns.length} PALs</span></div>`,
+              iconSize: [80, 30],
+              iconAnchor: [40, 15],
+            })
+          }).addTo(map);
+        });
+      });
+
+    // Legend
+    const legend = L.control({ position: 'bottomright' });
+    legend.onAdd = function() {
+      const div = L.DomUtil.create('div', 'legend');
+      div.innerHTML = `
+        <h4>PAL Licenses per County</h4>
+        <div class="legend-item"><div class="legend-swatch" style="background:#0ea5e9"></div> 4 PALs (40 MHz)</div>
+        <div class="legend-item"><div class="legend-swatch" style="background:#38bdf8"></div> 3 PALs (30 MHz)</div>
+        <div class="legend-item"><div class="legend-swatch" style="background:#7dd3fc"></div> 2 PALs (20 MHz)</div>
+        <div class="legend-item" style="margin-top:8px;padding-top:8px;border-top:1px solid #334155"><div class="legend-swatch" style="background:#1e293b;border-color:#334155"></div> Other OK Counties</div>
+      `;
+      return div;
+    };
+    legend.addTo(map);
+
+    function flyToCounty(fips) {
+      document.querySelectorAll('.county-item').forEach(el => el.classList.remove('active'));
+      document.querySelector(`[data-fips="${fips}"]`)?.classList.add('active');
+
+      const layer = countyLayers[fips];
+      if (layer) {
+        map.fitBounds(layer.getBounds(), { padding: [50, 50], maxZoom: 10 });
+        layer.openPopup();
+      }
+    }
+  </script>
+</body>
+</html>
